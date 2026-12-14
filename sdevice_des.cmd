@@ -1,49 +1,87 @@
 File {
-  Grid    = "@tdr@"
-  Current = "@plot@"
-  Plot    = "@node@_des"
+* Input Files
+Grid="@tdr@"
+Parameter="sdevice.par"
+
+* Output Files
+Current = "@plot@"
+Plot    = "@tdrdata@"
+Output  = "@log@"
 }
 
-Electrode {
-  { Name="source"    Voltage=0.0 }
-  { Name="drain"     Voltage=0.0 }
-  { Name="gate_m1"   Voltage=0.0 }
-  { Name="gate_m2"   Voltage=0.0 }
+Electrode{
+    {Name="source" voltage=0}
+    {Name="drain"  voltage=0}
+    {Name="gate"   voltage=0}
+}
+
+Material="Air"{
+    Epsilon=5.0 ;Simulating a biomolecule with dielectric constant of 5
 }
 
 Physics {
-  HydroRefinement
-  Mobility( DopingDep HighFieldSat Enormal )
-  Recombination( SRH Auger )
-  BandGapNarrowing( Slotboom )
-  
-  ; Non-Local Band-to-Band Tunneling Model
-  NonLocalPath(
-    Name= "Tunneling_Junction"
-    Region= [ "Src_Upper_Si" "Src_Lower_Ge" "Channel_Body" ]
-    Direction= X
-  )
+    Fermi
+    EffectiveIntrinsicDensity(OldSlotboom)
+    Mobility(
+        DopingDependence
+        Enormal
+    )
+    Recombination(
+        SRH
+        Band2Band
+    )
 }
 
-Plot {
-  ElectrostaticPotential
-  SpaceCharge eDensity hDensity
-  TotalCurrent ElectronCurrent HoleCurrent
+Plot{
+    eDensity hDensity
+    TotalCurrent/Vector eCurrent/Vector hCurrent/Vector
+    eMobility hMobility
+    eVelocity hVelocity
+    Potential SpaceCharge
+    Electrostaticpotential
+    ElectricField/Vector
+
+    Doping DonorConcentration AcceptorConcentration
+
+    SRH Band2Band
+    * Auger
+    AvalancheGeneration eAvalancheGeneration hAvalancheGeneration
+    BandGap
+    BandGapNarrowing
+    Affinity
+    ConductionBand ValenceBand
+    eQuasiFermi hQuasiFermi
+
+    eGradQuasiFermi/Vector hGradQuasiFermi/Vector
+    eEparallel hEparallel eSatVelocity hSatVelocity
+}
+
+Math {
+    Extrapolate
+    Derivatives
+    RelErrControl
+    Iterations=20
+    NotDamped=50
+    NewDiscretization
+    Cylindrical
 }
 
 Solve {
-  Poisson
-  Coupled { Poisson Electron Hole }
-  
-  ; Fix Drain Bias to 0.5V
-  Quasistatic (
-    Increment=0.05 MaxStep=0.05
-    Goal { Name="drain" Voltage=0.5 }
-  ) { Coupled { Poisson Electron Hole } }
-  
-  ; Sweep Gate Voltage from 0V to 1.5V for Biosensor Curves
-  Quasistatic (
-    Increment=0.05 MaxStep=0.05
-    Goal { Name="gate_m1" Voltage=1.5 }
-  ) { Coupled { Poisson Electron Hole } }
+    * Initial solution
+    Coupled(Iterations=100) { Poisson }
+    Coupled { Poisson Electron Hole }
+
+    * Ramp drain
+    Quasistationary(
+        InitialStep=0.01 Increment=1.5
+        MinStep=1e-5 MaxStep=0.1
+        Goal { Name="drain" Voltage=1.0 }
+    ) { Coupled { Poisson Electron Hole } }
+
+    * Vgs sweep
+    Quasistationary(
+        InitialStep=0.01 Increment=1.5
+        MinStep=1e-5 MaxStep=0.05
+        Goal { Name="gate" Voltage=1.8 }
+    ) { Coupled { Poisson Electron Hole } }
 }
